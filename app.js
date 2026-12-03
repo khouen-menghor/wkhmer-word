@@ -40,7 +40,19 @@ function active(){try{document.querySelectorAll('[data-c]').forEach(b=>{
  let on=false;
  try{on=document.queryCommandState(c)}catch{}
  b.classList.toggle('act',!!on);
-})}catch{}}
+});
+ const s=getSelection();
+ if(s.rangeCount&&P.contains(s.anchorNode)){
+  const node=s.anchorNode,el=node.nodeType===1?node:node.parentElement;
+  if(el){
+   const family=getComputedStyle(el).fontFamily.split(',')[0].replace(/["']/g,'').trim(),ff=$('ff');
+   const font=FONTS.find(f=>f[0].toLowerCase()===family.toLowerCase());
+   ff.querySelectorAll('option[data-current-font]').forEach(o=>o.remove());
+   if(font)ff.value=font[1];
+   else if(family){const option=new Option(family,family);option.dataset.currentFont='true';ff.add(option);ff.value=family}
+  }
+ }
+}catch{}}
 
 async function save(manual){if(!cur)return;clearTimeout(timer);msg('កំពុងរក្សាទុក...');
  try{cur.name=$('dname').value||'ឯកសារគ្មានឈ្មោះ';cur.html=clean();cur.page=pageOf();cur.modified=Date.now();await put(cur);localStorage.setItem('last',cur.id);msg('បានរក្សាទុករួចរាល់');}
