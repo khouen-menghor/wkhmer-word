@@ -125,3 +125,13 @@ test('rejects cyclic flowcharts instead of returning unusable content', async ()
   assert.equal(result.statusCode, 502);
   assert.equal(result.body.error, 'invalid_ai_output');
 });
+
+test('returns a clear rate-limit response when the AI provider throttles requests', async () => {
+  configure();
+  global.fetch = async () => ({ ok: false, status: 429 });
+
+  const result = await request('test-provider-rate-limit');
+
+  assert.equal(result.statusCode, 429);
+  assert.equal(result.body.error, 'provider_rate_limited');
+});

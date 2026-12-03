@@ -325,14 +325,22 @@ async function aiGo(){const q=$('aiq').value.trim();if(!q)return;const b=$('aigo
    image_not_configured:['មិនទាន់កំណត់ Image API','កំណត់ AI_IMAGE_PROVIDER ជា gemini ឬ openai នៅក្នុង Vercel។ ប្រសិនបើប្រើ API key ផ្សេង សូមកំណត់ AI_IMAGE_API_KEY ផងដែរ។'],
    image_provider_unsupported:['មិនគាំទ្រ Image API នេះ','ប្រើ AI_IMAGE_PROVIDER ជា gemini ឬ openai នៅក្នុង Vercel។'],
    image_rate_limited:['បានបង្កើតរូបភាពច្រើនពេក','សូមរង់ចាំមុននឹងបង្កើតរូបភាពបន្ថែម។'],
+   image_provider_rate_limited:['សេវាបង្កើតរូបភាពកំពុងជាប់កម្រិតកំណត់','សូមរង់ចាំបន្តិច រួចសាកល្បងម្ដងទៀត។'],
+   image_provider_auth_failed:['Image API Key មិនត្រឹមត្រូវ','សូមពិនិត្យ AI_IMAGE_PROVIDER និង AI_IMAGE_API_KEY នៅក្នុង Vercel។'],
+   image_provider_unavailable:['មិនអាចភ្ជាប់ទៅសេវាបង្កើតរូបភាពបានទេ','សូមពិនិត្យការភ្ជាប់អ៊ីនធឺណិត និងសេវា Image API រួចសាកល្បងម្ដងទៀត។'],
    image_requires_request:['សូមបញ្ជាក់ការស្នើសុំរូបភាព','សូមស្នើ AI ឱ្យបង្កើត ឬបញ្ចូលរូបភាពដោយផ្ទាល់។'],
    image_generation_failed:['មិនអាចបង្កើតរូបភាពបានទេ','សូមពិនិត្យ Image API key, model និងកូតាប្រើប្រាស់ រួចព្យាយាមម្ដងទៀត។'],
    invalid_ai_output:['AI បានឆ្លើយតបក្នុងទម្រង់មិនត្រឹមត្រូវ','សូមកែសម្រួលសំណើ ហើយព្យាយាមម្ដងទៀត។'],
    invalid_request:['សំណើមិនត្រឹមត្រូវ','សូមកែសម្រួលសំណើឱ្យខ្លីជាងនេះ ហើយព្យាយាមម្ដងទៀត។'],
+   provider_rate_limited:['សេវា AI កំពុងជាប់កម្រិតកំណត់','សូមរង់ចាំប្រហែលមួយនាទី រួចសាកល្បងម្ដងទៀត។ គម្រោងឥតគិតថ្លៃអាចមានកម្រិតប្រើប្រាស់។'],
+   provider_auth_failed:['AI API Key មិនត្រឹមត្រូវ','សូមពិនិត្យ AI_API_KEY, AI_PROVIDER និងសិទ្ធិប្រើ model នៅក្នុង Vercel។'],
+   provider_failed:['សេវា AI បានត្រឡប់កំហុស','សូមពិនិត្យ AI_PROVIDER, AI_MODEL និងកូតាប្រើប្រាស់ រួចព្យាយាមម្ដងទៀត។'],
+   provider_unavailable:['មិនអាចភ្ជាប់ទៅសេវា AI បានទេ','សូមពិនិត្យអ៊ីនធឺណិត និងស្ថានភាពសេវា AI រួចសាកល្បងម្ដងទៀត។'],
+   empty_ai_response:['AI មិនបានផ្ញើចម្លើយមកទេ','សូមសាកល្បងកែសម្រួលសំណើ ឬប្តូរ model នៅក្នុង Vercel។'],
    rate_limited:['បានប្រើ AI ច្រើនពេក','សូមរង់ចាំបន្តិចហើយព្យាយាមម្ដងទៀត។']
-  },timed=e.name=='AbortError',message=errors[e.message];
-  const title=timed?'AI អស់ពេលឆ្លើយតប':message?message[0]:'មិនអាចប្រើ AI បានទេ';
-  const detail=timed?'សូមព្យាយាមម្ដងទៀត។':message?message[1]:e.message||'សូមពិនិត្យអ៊ីនធឺណិត និងការកំណត់ AI រួចព្យាយាមម្ដងទៀត។';
+  },timed=e.name=='AbortError',networkFailure=e.name=='TypeError'&&/fetch/i.test(e.message),message=errors[e.message];
+  const title=timed?'AI អស់ពេលឆ្លើយតប':networkFailure?'មិនអាចភ្ជាប់ទៅ AI server':message?message[0]:'មិនអាចប្រើ AI បានទេ';
+  const detail=timed?'សូមព្យាយាមម្ដងទៀត។':networkFailure?'សូមពិនិត្យអ៊ីនធឺណិត។ ប្រសិនបើបើក App ដោយគ្មានអ៊ីនធឺណិត សូមភ្ជាប់បណ្ដាញ រួចបិទបើក ឬ Refresh App ម្ដងទៀត។':message?message[1]:e.message||'សូមពិនិត្យអ៊ីនធឺណិត និងការកំណត់ AI រួចព្យាយាមម្ដងទៀត។';
   pendingAIBlocks=null;info(title,detail)
  }finally{clearTimeout(timer);b.disabled=false;setIconLabel(b,'sparkle','សរសេរចូលឯកសារ')}
 }

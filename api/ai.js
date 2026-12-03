@@ -11,6 +11,13 @@ class ApiError extends Error {
   constructor(status, code) { super(code); this.status = status; }
 }
 
+function providerError(response, image = false) {
+  const prefix = image ? 'image_provider' : 'provider';
+  if (response.status === 429) return new ApiError(429, prefix + '_rate_limited');
+  if (response.status === 401 || response.status === 403) return new ApiError(503, prefix + '_auth_failed');
+  return new ApiError(502, image ? 'image_generation_failed' : 'provider_failed');
+}
+
 function requiredText(value, maxLength) {
   if (typeof value !== 'string' || !value.trim() || value.length > maxLength) throw new ApiError(502, 'invalid_ai_output');
   return value.trim();
@@ -116,6 +123,7 @@ async function generateImage(prompt, textProvider, textKey) {
           input: [{ type: 'text', text: prompt + '\nCreate one school-appropriate illustration. Do not include words or lettering in the image.' }]
         })
       });
+      if (!response.ok) throw providerError(response, true);
       body = await response.json();
       const image = body.output_image;
       data = image && image.data;
@@ -133,6 +141,7 @@ async function generateImage(prompt, textProvider, textKey) {
           output_format: 'jpeg'
         })
       });
+      if (!response.ok) throw providerError(response, true);
       body = await response.json();
       data = body.data && body.data[0] && body.data[0].b64_json;
       mime = 'image/jpeg';
@@ -141,7 +150,7 @@ async function generateImage(prompt, textProvider, textKey) {
     }
   } catch (error) {
     if (error instanceof ApiError) throw error;
-    throw new ApiError(502, 'image_generation_failed');
+    throw new ApiError(502, 'image_provider_unavailable');
   }
   if (!response.ok || typeof data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length > 4000000 ||
       !['image/png', 'image/jpeg', 'image/webp'].includes(mime || 'image/png')) throw new ApiError(502, 'image_generation_failed');
@@ -173,6 +182,7 @@ module.exports = async (req, res) => {
         headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify({ model: model || 'claude-haiku-5-5', max_tokens: 4000, system: SYS, messages: [{ role: 'user', content: user }] })
       });
+      if (!response.ok) throw providerError(response);
       body = await response.json();
       raw = (body.content || []).map(content => content.text || '').join('');
     } else if (provider === 'openai' || provider === 'groq' || provider === 'openrouter') {
@@ -185,8 +195,10 @@ module.exports = async (req, res) => {
         headers,
         body: JSON.stringify({ model: selectedModel, max_tokens: 4000, messages: [{ role: 'system', content: SYS }, { role: 'user', content: user }] })
       });
+      if (!response.ok) throw providerError(response);
       body = await response.json();
-      raw = body.choices && body.choices[0] && body.choices[0].message.content;
+      const content = body.choices && body.choices[0] && body.choices[0].message.content;
+      raw = typeof content === 'string' ? content : Array.isArray(content) ? content.map(part => part.text || '').join('') : '';
     } else {
       response = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + (model || 'gemini-flash-latest') + ':generateContent', {
         method: 'POST',
@@ -197,10 +209,11 @@ module.exports = async (req, res) => {
           generationConfig: { maxOutputTokens: 4000, responseMimeType: 'application/json' }
         })
       });
+      if (!response.ok) throw providerError(response);
       body = await response.json();
       raw = (((body.candidates || [])[0] || {}).content || { parts: [] }).parts.map(part => part.text || '').join('');
     }
-    if (!response.ok || typeof raw !== 'string' || !raw) return res.status(502).json({ error: 'AI service error' });
+    if (typeof raw !== 'string' || !raw) throw new ApiError(502, 'empty_ai_response');
 
     const blocks = parseBlocks(raw);
     const images = blocks.filter(block => block.type === 'image');
@@ -216,6 +229,7 @@ module.exports = async (req, res) => {
     return res.status(200).json({ blocks });
   } catch (error) {
     if (error instanceof ApiError) return res.status(error.status).json({ error: error.message });
-    return res.status(502).json({ error: 'AI service error' });
+    console.error('AI provider request failed', { provider, error: error.name });
+    return res.status(502).json({ error: 'provider_unavailable' });
   }
 };
