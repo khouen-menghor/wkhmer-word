@@ -73,8 +73,13 @@ const delDoc=async()=>{if(await confirmx('លុបឯកសារនេះ?','�
 const dlg=i=>{if(i=='dl'){$('fn').value=$('dname').value}$(i).showModal()};
 document.querySelectorAll('[data-c]').forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{P.focus();document.execCommand(b.dataset.c,false,null);dirty();active();setTimeout(active,0)}});
 FONTS.forEach(f=>$('ff').add(new Option(f[0],f[1])));SIZES.forEach(s=>$('fs').add(new Option(s+' pt',s)));$('fs').value=12;
-let sel,activeImg=null,moveImg=null;document.addEventListener('selectionchange',()=>{const s=getSelection();if(s.rangeCount&&P.contains(s.anchorNode)){sel=s.getRangeAt(0).cloneRange();active()}});
-function restore(){P.focus();if(sel){const s=getSelection();s.removeAllRanges();s.addRange(sel)}}
+let sel,activeImg=null,moveImg=null,selectionLocked=false,restoringSelection=false;
+function rememberSelection(){const s=getSelection();if(s.rangeCount&&P.contains(s.anchorNode))sel=s.getRangeAt(0).cloneRange()}
+document.querySelectorAll('#tb,#tabs').forEach(toolbar=>toolbar.addEventListener('pointerdown',()=>{rememberSelection();selectionLocked=true},true));
+P.addEventListener('pointerdown',()=>{selectionLocked=false},true);
+P.addEventListener('focus',()=>{if(!restoringSelection)selectionLocked=false});
+document.addEventListener('selectionchange',()=>{const s=getSelection();if(!selectionLocked&&document.activeElement===P&&s.rangeCount&&P.contains(s.anchorNode)){sel=s.getRangeAt(0).cloneRange();active()}});
+function restore(){if(!sel||!P.contains(sel.startContainer)){selectionLocked=false;P.focus();return}const range=sel.cloneRange();selectionLocked=true;restoringSelection=true;P.focus();restoringSelection=false;const s=getSelection();s.removeAllRanges();s.addRange(range);selectionLocked=false}
 function setSize(pt){restore();document.execCommand('styleWithCSS',false,false);document.execCommand('fontSize',false,7);document.execCommand('styleWithCSS',false,true);P.querySelectorAll('font[size="7"]').forEach(f=>{const s=document.createElement('span');s.style.fontSize=pt+'pt';s.innerHTML=f.innerHTML;f.replaceWith(s)});dirty()}
 $('ff').onchange=e=>{restore();document.execCommand('fontName',false,e.target.value);dirty()};
 $('fs').onchange=e=>setSize(e.target.value);$('fsm').onchange=e=>e.target.value>0&&setSize(e.target.value);
