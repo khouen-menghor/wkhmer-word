@@ -164,9 +164,10 @@ function blocks(root,D,list){const out=[];root.childNodes.forEach(n=>{if(n.nodeT
  if(t=='TABLE'){out.push(new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},rows:[...n.rows].map(r=>new D.TableRow({children:[...r.cells].map(c=>new D.TableCell({children:[new D.Paragraph({children:runs(c,base,D)})]}))}))}));return}
  if(t=='P'||t=='DIV'||t=='BLOCKQUOTE'){if(n.querySelector('p,div,ul,ol,table')&&t!='P')out.push(...blocks(n,D));else out.push(new D.Paragraph({...opt(),children:runs(n,base,D)}))}
  else out.push(new D.Paragraph({children:runs({childNodes:[n]},base,D)}))});return out}
-async function mkDocx(){const D=window.docx,p=pageOf(),l=p.or=='l';
+async function mkDocx(){const D=window.docx,p=pageOf(),l=p.or=='l',content=P.cloneNode(true);
+ for(const svg of content.querySelectorAll('svg.ai-flowchart')){const img=document.createElement('img');img.src=await svgPng(svg);img.style.width='100%';svg.replaceWith(img)}
  const foot=p.pn?{default:new D.Footer({children:[new D.Paragraph({alignment:D.AlignmentType.CENTER,children:[new D.TextRun({children:[D.PageNumber.CURRENT]})]})]})}:undefined;
- const doc=new D.Document({numbering:{config:[{reference:'num',levels:[{level:0,format:'decimal',text:'%1.',alignment:'left'}]}]},sections:[{properties:{page:{size:{width:11906,height:16838,orientation:l?D.PageOrientation.LANDSCAPE:D.PageOrientation.PORTRAIT},margin:{top:mm(p.mt),bottom:mm(p.mb),left:mm(p.ml),right:mm(p.mr)}}},footers:foot,children:blocks(P,D)}]});
+ const doc=new D.Document({numbering:{config:[{reference:'num',levels:[{level:0,format:'decimal',text:'%1.',alignment:'left'}]}]},sections:[{properties:{page:{size:{width:11906,height:16838,orientation:l?D.PageOrientation.LANDSCAPE:D.PageOrientation.PORTRAIT},margin:{top:mm(p.mt),bottom:mm(p.mb),left:mm(p.ml),right:mm(p.mr)}}},footers:foot,children:blocks(content,D)}]});
  return D.Packer.toBlob(doc)}
 async function expDocx(){try{await save();const b=await mkDocx();closeAll();MOB?await readyFile(b,fname()+'.docx','Word'):(dl(b,fname()+'.docx'),toast('ទាញយក Word បានជោគជ័យ ✓'))}catch(e){info('មិនអាចទាញយក Word បានទេ',e.message)}}
 async function expPdf(){closeAll();await save();if(MOB)return pdfImg();await document.fonts.ready;document.title=fname();setTimeout(()=>print(),200)}
@@ -307,26 +308,89 @@ P.addEventListener('load',()=>count(),true);
 const openAI=()=>{$('ai').showModal()};
 const aiChip=t=>{$('aiq').value=t;$('aiq').focus()};
 const aiCopy=async()=>{try{await navigator.clipboard.writeText($('aio').value);toast('បានចម្លង ✓')}catch{$('aio').select()}};
-async function aiGo(){const q=$('aiq').value.trim();if(!q)return;const b=$('aigo');b.disabled=true;b.textContent='កំពុងសរសេរចូលក្នុងឯកសារ...';$('aiact').hidden=true;
- const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),30000);
+let pendingAIBlocks=null;
+async function aiGo(){const q=$('aiq').value.trim();if(!q)return;const b=$('aigo');b.disabled=true;b.textContent='កំពុងសរសេរចូលក្នុងឯកសារ...';$('aiact').hidden=true;pendingAIBlocks=null;
+ const ac=new AbortController(),timer=setTimeout(()=>ac.abort(),55000);
  try{
   const r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},signal:ac.signal,body:JSON.stringify({prompt:q,context:(P.innerText||'').slice(-1500),title:$('dname').value})}),j=await r.json().catch(()=>({}));
   if(r.status==404)throw new Error('route_missing');
   if(j.error=='not_configured')throw new Error('not_configured');
   if(!r.ok)throw new Error(j.error||'AI request failed');
-  const text=typeof j.text=='string'?j.text.trim():'';
-  if(!text)throw new Error('AI returned an empty response');
-  $('aio').value=text;aiInsert()
+  if(!Array.isArray(j.blocks)||!j.blocks.length)throw new Error('invalid_ai_output');
+  pendingAIBlocks=j.blocks;$('aio').value=aiBlocksText(j.blocks);await aiInsert()
  }catch(e){
-  const timed=e.name=='AbortError',missingKey=e.message=='not_configured',missingRoute=e.message=='route_missing';
-  const title=timed?'AI អស់ពេលឆ្លើយតប':missingKey?'មិនទាន់កំណត់ AI API Key':missingRoute?'រកមិនឃើញ AI API':'មិនអាចប្រើ AI បានទេ';
-  const detail=timed?'សូមព្យាយាមម្ដងទៀត។':missingKey?'បន្ថែម AI_API_KEY នៅក្នុង Vercel → Project Settings → Environment Variables ហើយ Deploy ម្តងទៀត។':missingRoute?'កំណត់ Framework Preset ជា Other ហើយ Deploy ម្តងទៀត។ ប្រសិនបើកំពុងសាកល្បង Local សូមប្រើ Flask server។':e.message||'សូមពិនិត្យអ៊ីនធឺណិត និងការកំណត់ AI រួចព្យាយាមម្ដងទៀត។';
-  info(title,detail)
+  const errors={
+   not_configured:['មិនទាន់កំណត់ AI API Key','បន្ថែម AI_API_KEY នៅក្នុង Vercel → Project Settings → Environment Variables ហើយ Deploy ម្តងទៀត។'],
+   route_missing:['រកមិនឃើញ AI API','កំណត់ Framework Preset ជា Other ហើយ Deploy ម្តងទៀត។ ប្រសិនបើកំពុងសាកល្បង Local សូមប្រើ Flask server។'],
+   image_not_configured:['មិនទាន់កំណត់ Image API','កំណត់ AI_IMAGE_PROVIDER ជា gemini ឬ openai នៅក្នុង Vercel។ ប្រសិនបើប្រើ API key ផ្សេង សូមកំណត់ AI_IMAGE_API_KEY ផងដែរ។'],
+   image_provider_unsupported:['មិនគាំទ្រ Image API នេះ','ប្រើ AI_IMAGE_PROVIDER ជា gemini ឬ openai នៅក្នុង Vercel។'],
+   image_rate_limited:['បានបង្កើតរូបភាពច្រើនពេក','សូមរង់ចាំមុននឹងបង្កើតរូបភាពបន្ថែម។'],
+   image_requires_request:['សូមបញ្ជាក់ការស្នើសុំរូបភាព','សូមស្នើ AI ឱ្យបង្កើត ឬបញ្ចូលរូបភាពដោយផ្ទាល់។'],
+   image_generation_failed:['មិនអាចបង្កើតរូបភាពបានទេ','សូមពិនិត្យ Image API key, model និងកូតាប្រើប្រាស់ រួចព្យាយាមម្ដងទៀត។'],
+   invalid_ai_output:['AI បានឆ្លើយតបក្នុងទម្រង់មិនត្រឹមត្រូវ','សូមកែសម្រួលសំណើ ហើយព្យាយាមម្ដងទៀត។'],
+   invalid_request:['សំណើមិនត្រឹមត្រូវ','សូមកែសម្រួលសំណើឱ្យខ្លីជាងនេះ ហើយព្យាយាមម្ដងទៀត។'],
+   rate_limited:['បានប្រើ AI ច្រើនពេក','សូមរង់ចាំបន្តិចហើយព្យាយាមម្ដងទៀត។']
+  },timed=e.name=='AbortError',message=errors[e.message];
+  const title=timed?'AI អស់ពេលឆ្លើយតប':message?message[0]:'មិនអាចប្រើ AI បានទេ';
+  const detail=timed?'សូមព្យាយាមម្ដងទៀត។':message?message[1]:e.message||'សូមពិនិត្យអ៊ីនធឺណិត និងការកំណត់ AI រួចព្យាយាមម្ដងទៀត។';
+  pendingAIBlocks=null;info(title,detail)
  }finally{clearTimeout(timer);b.disabled=false;setIconLabel(b,'sparkle','សរសេរចូលឯកសារ')}
 }
 function aiStyle(){let n=sel&&P.contains(sel.startContainer)?sel.startContainer:(P.lastElementChild||P);const e=n.nodeType==1?n:n.parentElement,cs=getComputedStyle(e);let bl=e;while(bl&&bl!==P&&bl.parentNode!==P)bl=bl.parentNode;const ok=bl&&bl!==P;return{ff:cs.fontFamily,fs:Math.round(parseFloat(cs.fontSize)*.75*2)/2,al:ok?bl.style.textAlign:'',lh:ok?bl.style.lineHeight:'',mb:ok?bl.style.marginBottom:''}}
-function aiNodes(t,st){const f=document.createElement('div');let ul=null;const mk=(x,b)=>{const s=document.createElement('span');s.style.fontFamily=st.ff;s.style.fontSize=st.fs+'pt';if(b)s.style.fontWeight='bold';s.textContent=x.replace(/\*\*/g,'');return s};
+function aiBlocksText(blocks){return blocks.map(block=>{
+ if(block.type=='heading'||block.type=='paragraph')return block.text;
+ if(block.type=='list')return block.items.map((item,i)=>(block.ordered?(i+1)+'. ':'• ')+item).join('\n');
+ if(block.type=='table')return [block.headers.join(' | '),...block.rows.map(row=>row.join(' | '))].join('\n');
+ if(block.type=='flowchart')return block.nodes.map(node=>node.label).join(' → ');
+ if(block.type=='image')return '[រូបភាព៖ '+(block.caption||block.alt)+']';
+ return ''
+}).filter(Boolean).join('\n\n')}
+function flowLines(text,max=18){const parts=typeof Intl.Segmenter=='function'?[...new Intl.Segmenter('km',{granularity:'word'}).segment(text)].map(part=>part.segment):text.split(/(\s+)/),lines=[];let line='';
+ parts.forEach(part=>{if(line&&Array.from(line+part).length>max){lines.push(line.trim());line=''}if(Array.from(part).length>max){Array.from(part).forEach(char=>{if(Array.from(line).length>=max){lines.push(line);line=''}line+=char})}else line+=part});if(line.trim())lines.push(line.trim());return lines.slice(0,8)}
+function flowSvg(block,st){const nodes=block.nodes,indegree=new Map(nodes.map(node=>[node.id,0])),levels=new Map(nodes.map(node=>[node.id,0]));
+ block.edges.forEach(edge=>indegree.set(edge.to,indegree.get(edge.to)+1));const outgoing=new Map(nodes.map(node=>[node.id,[]]));block.edges.forEach(edge=>outgoing.get(edge.from).push(edge));
+ const queue=nodes.filter(node=>!indegree.get(node.id)).map(node=>node.id),order=[];
+ while(queue.length){const id=queue.shift();order.push(id);outgoing.get(id).forEach(edge=>{levels.set(edge.to,Math.max(levels.get(edge.to),levels.get(id)+1));indegree.set(edge.to,indegree.get(edge.to)-1);if(!indegree.get(edge.to))queue.push(edge.to)})}
+ if(order.length!==nodes.length)throw new Error('AI returned an invalid flowchart');
+ const grouped=new Map();nodes.forEach(node=>{const level=levels.get(node.id);if(!grouped.has(level))grouped.set(level,[]);grouped.get(level).push(node)});
+ const rows=[...grouped.entries()].sort((a,b)=>a[0]-b[0]).map(([level,items])=>({level,items,lines:new Map(items.map(node=>[node.id,flowLines(node.label)]))}));
+ const width=Math.max(760,Math.max(...rows.map(row=>row.items.length))*210+40),nodeWidth=180,gap=30,top=40,rowGap=90,positions=new Map();let y=top;
+ rows.forEach(row=>{const rowHeight=Math.max(72,...row.items.map(node=>row.lines.get(node.id).length*22+28));const rowWidth=row.items.length*nodeWidth+(row.items.length-1)*gap,start=(width-rowWidth)/2+nodeWidth/2,centerY=y+rowHeight/2;
+  row.items.forEach((node,i)=>positions.set(node.id,{node,x:start+i*(nodeWidth+gap),y:centerY,height:rowHeight,lines:row.lines.get(node.id)}));y+=rowHeight+rowGap});
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),height=y-top-rowGap+top;
+ svg.classList.add('ai-flowchart');svg.setAttribute('viewBox','0 0 '+width+' '+height);svg.setAttribute('role','img');svg.setAttribute('aria-label',block.nodes.map(node=>node.label).join(' → '));svg.setAttribute('width',width);svg.setAttribute('height',height);svg.style.width='100%';svg.style.maxWidth='100%';svg.style.height='auto';svg.style.fontFamily=st.ff;
+ const defs=document.createElementNS(svg.namespaceURI,'defs'),marker=document.createElementNS(svg.namespaceURI,'marker'),markerId='arrow-'+uid();marker.setAttribute('id',markerId);marker.setAttribute('viewBox','0 0 10 10');marker.setAttribute('refX','8');marker.setAttribute('refY','5');marker.setAttribute('markerWidth','7');marker.setAttribute('markerHeight','7');marker.setAttribute('orient','auto-start-reverse');
+ const arrow=document.createElementNS(svg.namespaceURI,'path');arrow.setAttribute('d','M 0 0 L 10 5 L 0 10 z');arrow.setAttribute('fill','#555');marker.append(arrow);defs.append(marker);svg.append(defs);
+ block.edges.forEach(edge=>{const from=positions.get(edge.from),to=positions.get(edge.to),startY=from.y+from.height/2,endY=to.y-to.height/2,mid=(startY+endY)/2,path=document.createElementNS(svg.namespaceURI,'path');
+  path.setAttribute('d','M '+from.x+' '+startY+' C '+from.x+' '+mid+' '+to.x+' '+mid+' '+to.x+' '+endY);path.setAttribute('fill','none');path.setAttribute('stroke','#555');path.setAttribute('stroke-width','2');path.setAttribute('marker-end','url(#'+markerId+')');svg.append(path);
+  if(edge.label){const label=document.createElementNS(svg.namespaceURI,'text');label.setAttribute('x',(from.x+to.x)/2);label.setAttribute('y',mid-5);label.setAttribute('text-anchor','middle');label.setAttribute('font-size','15');label.setAttribute('fill','#222');label.setAttribute('stroke','#fff');label.setAttribute('stroke-width','4');label.setAttribute('paint-order','stroke');label.textContent=edge.label;svg.append(label)}
+ });
+ nodes.forEach(node=>{const pos=positions.get(node.id),g=document.createElementNS(svg.namespaceURI,'g'),shape=node.shape==='decision'?'polygon':node.shape==='start'||node.shape==='end'?'ellipse':'rect';
+  const el=document.createElementNS(svg.namespaceURI,shape);el.setAttribute('fill','#f4f8ff');el.setAttribute('stroke','#3b6ea8');el.setAttribute('stroke-width','2');
+  if(shape==='polygon')el.setAttribute('points',[pos.x+','+(pos.y-pos.height/2),pos.x+nodeWidth/2+','+pos.y,pos.x+','+(pos.y+pos.height/2),pos.x-nodeWidth/2+','+pos.y].join(' '));
+  else if(shape==='ellipse'){el.setAttribute('cx',pos.x);el.setAttribute('cy',pos.y);el.setAttribute('rx',nodeWidth/2);el.setAttribute('ry',pos.height/2)}
+  else{el.setAttribute('x',pos.x-nodeWidth/2);el.setAttribute('y',pos.y-pos.height/2);el.setAttribute('width',nodeWidth);el.setAttribute('height',pos.height);el.setAttribute('rx','8')}
+  g.append(el);const text=document.createElementNS(svg.namespaceURI,'text');text.setAttribute('x',pos.x);text.setAttribute('y',pos.y);text.setAttribute('text-anchor','middle');text.setAttribute('dominant-baseline','middle');text.setAttribute('font-family',st.ff);text.setAttribute('font-size','18');text.setAttribute('fill','#111');
+  const lines=pos.lines,start=pos.y-((lines.length-1)*22)/2;lines.forEach((line,i)=>{const span=document.createElementNS(svg.namespaceURI,'tspan');span.setAttribute('x',pos.x);span.setAttribute('y',start+i*22);span.textContent=line;text.append(span)});g.append(text);svg.append(g)
+ });
+ return svg}
+function aiNodes(blocks,st){const root=document.createElement('div'),textSpan=(text,bold)=>{const span=document.createElement('span');span.style.fontFamily=st.ff;span.style.fontSize=st.fs+'pt';if(bold)span.style.fontWeight='bold';span.textContent=text;return span};
+ blocks.forEach(block=>{
+  if(block.type==='heading'){const h=document.createElement('h'+Math.max(1,Math.min(3,block.level||1)));h.append(textSpan(block.text,true));root.append(h);return}
+  if(block.type==='paragraph'){const p=document.createElement('p');if(st.al)p.style.textAlign=st.al;if(st.lh)p.style.lineHeight=st.lh;if(st.mb)p.style.marginBottom=st.mb;p.append(textSpan(block.text));root.append(p);return}
+  if(block.type==='list'){const list=document.createElement(block.ordered?'ol':'ul');block.items.forEach(item=>{const li=document.createElement('li');li.append(textSpan(item));list.append(li)});root.append(list);return}
+  if(block.type==='table'){const table=document.createElement('table'),head=document.createElement('thead'),headerRow=document.createElement('tr');table.style.width='100%';block.headers.forEach(value=>{const th=document.createElement('th');th.append(textSpan(value,true));headerRow.append(th)});head.append(headerRow);table.append(head);
+   const body=document.createElement('tbody');block.rows.forEach(row=>{const tr=document.createElement('tr');row.forEach(value=>{const td=document.createElement('td');td.append(textSpan(value));tr.append(td)});body.append(tr)});table.append(body);root.append(table);return}
+  if(block.type==='image'){const figure=document.createElement('figure'),img=document.createElement('img');img.src=block.src;img.alt=block.alt;img.style.maxWidth='100%';img.style.height='auto';figure.append(img);if(block.caption){const caption=document.createElement('figcaption');caption.textContent=block.caption;figure.append(caption)}root.append(figure);return}
+  if(block.type==='flowchart'){const figure=document.createElement('figure');figure.append(flowSvg(block,st));root.append(figure)}
+ });
+ return root}
+function svgPng(svg){return new Promise((resolve,reject)=>{const markup=new XMLSerializer().serializeToString(svg),url=URL.createObjectURL(new Blob([markup],{type:'image/svg+xml;charset=utf-8'})),img=new Image();
+  img.onload=()=>{try{const box=svg.viewBox.baseVal,canvas=document.createElement('canvas');canvas.width=box.width*2;canvas.height=box.height*2;const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Canvas is unavailable');ctx.scale(2,2);ctx.drawImage(img,0,0,box.width,box.height);resolve(canvas.toDataURL('image/png'))}catch(error){reject(error)}finally{URL.revokeObjectURL(url)}};
+  img.onerror=()=>{URL.revokeObjectURL(url);reject(new Error('Could not render flowchart'))};img.src=url
+ })}
+async function aiInsert(){const t=$('aio').value.trim();if(!t&&!pendingAIBlocks)return;const blocks=pendingAIBlocks,html=blocks?aiNodes(blocks,aiStyle()).innerHTML:aiTextNodes(t,aiStyle()).innerHTML;$('ai').close();
+ if(sel&&P.contains(sel.startContainer)){restore();document.execCommand('insertHTML',false,html)}else{P.insertAdjacentHTML('beforeend',html)}dirty();toast('បានបញ្ចូលក្នុងឯកសារ ✓')}
+function aiTextNodes(t,st){const f=document.createElement('div');let ul=null;const mk=(x,b)=>{const s=document.createElement('span');s.style.fontFamily=st.ff;s.style.fontSize=st.fs+'pt';if(b)s.style.fontWeight='bold';s.textContent=x.replace(/\*\*/g,'');return s};
  t.split(/\n+/).map(x=>x.trim()).filter(Boolean).forEach(l=>{const li=l.match(/^[-*•]\s+(.*)/);if(li){if(!ul){ul=document.createElement('ul');f.append(ul)}const e=document.createElement('li');e.append(mk(li[1]));ul.append(e);return}ul=null;
   const h=l.match(/^#+\s+(.*)/),p=document.createElement('p');if(st.al)p.style.textAlign=st.al;if(st.lh)p.style.lineHeight=st.lh;if(st.mb)p.style.marginBottom=st.mb;p.append(mk(h?h[1]:l,!!h));f.append(p)});return f}
-function aiInsert(){const t=$('aio').value.trim();if(!t)return;const html=aiNodes(t,aiStyle()).innerHTML;$('ai').close();
- if(sel&&P.contains(sel.startContainer)){restore();document.execCommand('insertHTML',false,html)}else{P.insertAdjacentHTML('beforeend',html)}dirty();toast('បានបញ្ចូលក្នុងឯកសារ ✓')}

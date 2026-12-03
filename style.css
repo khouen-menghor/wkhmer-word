@@ -29,7 +29,7 @@ main{max-width:760px;margin:auto;padding:max(12px,env(safe-area-inset-top)) 16px
 #sheet{position:relative;margin:0 auto}
 #page{--pw:794px;--ph:1123px;--gap:18px;--mt:25mm;--mb:25mm;--ml:30mm;--mr:20mm;position:absolute;left:0;top:0;transform-origin:0 0;width:var(--pw);min-height:var(--ph);background-color:#fff;padding:var(--mt) var(--mr) var(--mb) var(--ml);box-shadow:0 2px 10px #0003;outline:0;touch-action:pan-x pan-y;font:12pt/1.5 "Noto Serif Khmer","Times New Roman",serif;color:#000;
 background-image:linear-gradient(to bottom,#fff var(--ph),#e5e5ea var(--ph));background-size:100% calc(var(--ph) + var(--gap))}
-#page>*{padding-top:var(--pb,0)}#page table{border-collapse:collapse;width:100%}#page td{border:1px solid #666;padding:6px;min-width:30px}#page img{max-width:100%}
+#page>*{padding-top:var(--pb,0)}#page table{border-collapse:collapse;width:100%}#page td,#page th{border:1px solid #666;padding:6px;min-width:30px;text-align:left}#page img{max-width:100%}#page figure{margin:12px 0;text-align:center}#page figcaption{font-size:10pt;color:#555;margin-top:4px}#page .ai-flowchart{display:block;width:100%;height:auto;margin:8px 0}
 #pgc{text-align:center;font-size:13px;color:var(--mut);margin:12px 0 90px}
 dialog{border:0;border-radius:18px;max-width:92vw;width:420px;box-shadow:0 10px 40px #0005;background:var(--bg)}dialog::backdrop{background:#0006}.col{display:flex;flex-direction:column;gap:8px}dialog input{width:100%;margin-bottom:8px}
 @media(max-width:740px){
